@@ -43,9 +43,9 @@ static const Common NXDN[] = {
   {"31313", "31313  Kansas City Wide"},
 };
 static const Common M17[] = {
-  {"M17-VK7 A", "M17-VK7 A  Australia"},
+  {"M17-432 A", "M17-432 A  Australia"},
   {"M17-M17 C", "M17-M17 C  main"},
-  {"M17-USA A", "M17-USA A  USA"},
+  {"M17-003 A", "M17-003 A  USA"},
 };
 
 // mode: 1 D-STAR, 2 YSF, 3 DMR, 4 P25, 5 NXDN, 6 M17

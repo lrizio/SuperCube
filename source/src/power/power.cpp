@@ -68,15 +68,18 @@ static void finishCal() {
   if (!buildCurve(samples, nSamples, c, &rt)) { stopCal("stopped early, not saved"); return; }
   const float cap = calMah > 200 ? calMah : 0;
   e.useLearned(c, rt, cap);
+  e.setCharge(0, true);                                 // the run ends with the battery empty
   Preferences p; p.begin("power", false); p.putBytes("curve", c, sizeof c); p.putFloat("rt", rt); p.putFloat("cap", cap); p.end();
   stopCal("done and saved");
 }
 
 void begin() {
   Preferences p; p.begin("power", false);
+  e.setRated(p.getUInt("rated", (uint32_t)CAPACITY_MAH));
   int16_t c[CURVE_N]; const float rt = p.getFloat("rt", 0);
   if (rt > 0 && p.getBytes("curve", c, sizeof c) == sizeof c) e.useLearned(c, rt, p.getFloat("cap", 0));
   e.resume(p.getFloat("pct", -1));
+  e.setCharge(p.getFloat("chg", -1), p.getBool("syn", false));
   e.setForce(Force::AUTO);
   cal = (Cal)p.getUChar("cal", 0);
   calMah = p.getFloat("mah", -1);
@@ -122,7 +125,8 @@ void tick(uint32_t now) {
     else lastSample = now;
   }
   if (!resumeCheck && cal == Cal::ARMED && e.ready()) {
-    if (e.mv() < CAL_FULL_MV) stopCal("charge fully first");
+    static char low[40];
+    if (e.mv() < CAL_FULL_MV) { snprintf(low, sizeof low, "only %.2f V: charge first", e.mv() / 1000.0); stopCal(low); }
     else { cal = Cal::RUNNING; nSamples = 0; calMah = e.hasMeter() ? 0 : -1; samples[nSamples++] = packMv(e.mv()); lastSample = now; saveCal(); }
   } else if (!resumeCheck && cal == Cal::RUNNING) {
     if (e.source() == Src::USB) finishCal();            // plugged in: saved if the battery was nearly empty
@@ -135,16 +139,23 @@ void tick(uint32_t now) {
   if (now - lastSave >= 60000) {
     lastSave = now;
     Preferences p; p.begin("power", false); p.putFloat("pct", e.ready() && e.force() == Force::AUTO ? (float)e.pct() : -1.0f);
+    p.putFloat("chg", e.chargeMah()); p.putBool("syn", e.synced());
     if (jumpsNew) { p.putBytes("jumps", jumps, sizeof jumps); jumpsNew = false; }
     p.end();
     Serial.printf("[power] %s %d mV %d%% left %d min cal=%d/%d", e.source() == Src::USB ? "usb" : "battery", e.mv(), e.pct(),
                   e.minutesLeft(), (int)cal, nSamples);
     if (e.currentOk()) Serial.printf(" %.0f mA", e.ma());
+    if (e.counted()) Serial.printf(" charge %.0f/%.0f mAh%s%s", e.chargeMah(), e.capacityMah(), e.synced() ? "" : " (from voltage)", e.full() ? " FULL" : "");
     Serial.println();
   }
 }
 
 const Estimator& est() { return e; }
+void setRatedMah(int mah) {
+  if (!e.setRated(mah)) { Serial.printf("[power] battery size is %.0f mAh; set it with: A <200..20000>\n", e.ratedMah()); return; }
+  Preferences p; p.begin("power", false); p.putUInt("rated", (uint32_t)mah); p.end();
+  Serial.printf("[power] battery size set to %d mAh%s\n", mah, e.calibrated ? " (the calibrated figure stays in use)" : "");
+}
 Cal calState() { return cal; }
 int calMinutes() { return nSamples > 1 ? (int)((nSamples - 1) * CAL_STEP_S / 60) : 0; }
 const char* calNote() { return note; }

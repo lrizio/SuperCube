@@ -4,7 +4,9 @@ A pocket digital-voice hotspot with no Raspberry Pi: a **Waveshare ESP32-S3-Touc
 **MMDVM_HS_Hat** radio modem, with Wi-Fi and a web page. D-STAR, YSF/FCS, DMR, P25, NXDN and M17, one mode at a time.
 Optional: a lithium battery, and an INA219 sensor that shows battery volts, mA and watts.
 
-Firmware version 0.1.34.
+Firmware version 0.1.42. On the web page (System tab) you can type a **label** for the hotspot; apps such as
+[ShackDash](https://github.com/lrizio/ShackDash) and [Hotspot Control](https://github.com/lrizio/HotspotControl) show it with the hotspot name,
+or the linked reflector while it is blank.
 
 ## What is here
 

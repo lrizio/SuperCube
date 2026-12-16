@@ -103,7 +103,12 @@ void touchRead(lv_indev_t *, lv_indev_data_t *d) {
         lx = constrain((int)tp.x, 0, LCD_W - 1); ly = constrain((int)tp.y, 0, LCD_H - 6);
         if (!down) Serial.printf("[touch] %d,%d\n", lx, ly);
         down = true;
-    } else if (got == 0) down = false;                      // a failed I2C read (-1) keeps the previous state
+    } else if (got == 0) down = false;                      // no finger
+    // A failed I2C read (-1) keeps the previous state, but only briefly: left longer, one touch followed by failed reads
+    // looks like a held finger and locks the screen.
+    static uint32_t readOkMs = 0;
+    if (got >= 0) readOkMs = millis();
+    else if (down && millis() - readOkMs > 250) { down = false; Serial.println("[touch] read failing, released"); }
     d->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
     d->point.x = lx; d->point.y = ly;
 }

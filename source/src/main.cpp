@@ -451,6 +451,9 @@ void loop() {
     else if (ch == 'Q') boottest::run();                                          // read-only modem bootloader test
     else if (ch == 'R') boottest::dump();                                         // read-only modem firmware backup
     else if (ch == 'G') { String a = Serial.readStringUntil(10); boottest::receive(a.c_str()); }  // 'G size crc32 CHECK|FLASH' = modem firmware from the PC
+#ifdef BOARD_WS2
+    else if (ch == 'A') power::setRatedMah(Serial.readStringUntil('\n').toInt());   // 'A 3000' = the fitted battery is 3000 mAh
+#endif
     else if (ch == 'W') webui::resetLogin();                                       // forget the saved web login
     else if (ch == 'B') appSetButtonText(!appButtonTextDark());                    // toggle white / dark button text (restarts)
     else if (ch == 'f') { double mhz = Serial.readStringUntil('\n').toDouble(); appSetFrequencyMHz(mhz); }                // 'f 145.500' = set the frequency in MHz

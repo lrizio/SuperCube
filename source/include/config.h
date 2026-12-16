@@ -1,7 +1,7 @@
 // SuperCube pin map and constants: Waveshare ESP32-S3-Touch-LCD-2 + MMDVM hat. See WIRING.md.
 #pragma once
 
-#define FW_VERSION      "0.1.34"           // SuperSpotCoreS3 (from SuperSpotX 0.1.18): shown on screen; bump on every change
+#define FW_VERSION      "0.1.42"           // SuperSpotCoreS3 (from SuperSpotX 0.1.18): shown on screen; bump on every change
 
 #if defined(BOARD_WS2)
 // Waveshare ESP32-S3-Touch-LCD-2 (the SuperCube): modem on the UART header pins, verified 2026-12-08 (v0.1.12).

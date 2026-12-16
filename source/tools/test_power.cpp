@@ -42,6 +42,8 @@ int main() {
     int16_t c[CURVE_N]; float rt = 0;
     check(buildCurve(s, n, c, &rt) && fabs(rt - 360) < 1 && abs(c[10] - 3775) < 15 && c[0] < c[20], "calibration run gives curve and 6 h");
     check(!buildCurve(s, 40, c, &rt), "a short run is refused");
+    { uint8_t l[CAL_MAX]; for (int i = 0; i < n; i++) l[i] = packMv(3930 - i * 480 / (n - 1));
+      check(buildCurve(l, n, c, &rt), "a full cell that reads 3.93 V under load is accepted"); }
     check(!buildCurve(s, 70, c, &rt), "a run stopped half way is refused"); }
   { // with a current sensor
     auto feed = [](Estimator& e, int mv, float ma, int seconds, bool host = false) { for (int t = 0; t < seconds; t += 5) e.step(mv, 5000, host, ma); };
@@ -54,6 +56,8 @@ int main() {
       Estimator f; feed(f, 3900, 460, 60); check(abs(f.minutesLeft() * 2 - m1) <= 8, "sensor: twice the current, half the time left"); }
     { Estimator e; int16_t c[CURVE_N]; memcpy(c, defaultCurve(), sizeof c); e.useLearned(c, 360, 3000);
       check(e.capacityMah() == 3000, "sensor: a measured capacity is used"); }
+    { Estimator e, f; check(f.setRated(3000) && fabs(f.capacityMah() - 2 * e.capacityMah()) < 5, "twice the battery size, twice the capacity");
+      check(!f.setRated(0) && f.ratedMah() == 3000, "a silly battery size is refused"); }
   }
   { // the sensor reports 0.5 - 2 A when USB is in and there is nothing to charge
     auto feed = [](Estimator& e, float ma, int seconds) { for (int t = 0; t < seconds; t += 5) e.step(4100, 5000, false, ma); };
@@ -66,6 +70,20 @@ int main() {
     { Estimator e; feed(e, 230, 60); e.setForce(Force::BATTERY); feed(e, 230, 60); const int p0 = e.pct(); feed(e, 1900, 600);
       check(e.pct() >= p0 - 2, "false readings are not counted against the battery"); }
   }
+  { // charge counter
+    auto feed = [](Estimator& e, int mv, float ma, int seconds) { for (int t = 0; t < seconds; t += 5) e.step(mv, 5000, false, ma); };
+    Estimator e; e.setRated(3000); const float cap = e.capacityMah();
+    feed(e, 3900, -370, 60); check(!e.counted(), "counter: unknown until charged or read on battery");
+    e.setCharge(cap / 2, true); feed(e, 3900, -370, 7200);
+    check(fabs(e.chargeMah() - (cap / 2 + 2 * 370 * CHARGE_EFF)) < 10 && !e.full(), "counter: 2 h of charging is added");
+    const float a = e.chargeMah(); feed(e, 3900, 230, 3600); check(fabs(a - e.chargeMah() - 230) < 10, "counter: 1 h on battery is taken off");
+    feed(e, 4150, -370, 60); feed(e, 4180, -120, 600); feed(e, 4180, 1200, 310);
+    check(e.full() && e.synced() && e.chargePct() == 100, "counter: taper then charger idle = full");
+    Estimator f; f.setRated(3000); f.setCharge(1000, false); feed(f, 3900, -370, 60); feed(f, 4200, 1200, 600);
+    check(!f.full() && f.chargeMah() < 1100, "counter: battery switched off in mid charge is not full");
+    Estimator g; g.setRated(3000); feed(g, 3900, 230, 40); check(g.counted() && !g.synced() && abs(g.chargePct() - 70) <= 2, "counter: starts from the voltage");
+    Estimator h; h.setRated(3000); h.setCharge(100, true); feed(h, 4040, 230, 40);
+    check(h.chargePct() > 80 && !h.synced(), "counter: a saved count far from the voltage is replaced"); }
   printf("%s\n", fails ? "FAILURES" : "all passed");
   return fails;
 }

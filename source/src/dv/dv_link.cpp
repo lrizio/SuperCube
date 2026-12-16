@@ -20,6 +20,8 @@ Link::Link(int s, const char* t, hostdb::Set hs, uint16_t lp, uint32_t poll, uin
 const DvHost* Link::find(const char* id) const {
   int nHosts = 0; const DvHost* hosts = hostdb::dv(hostSet, nHosts);
   for (int i = 0; i < nHosts; i++) if (!strcasecmp(hosts[i].id, id)) return &hosts[i];
+  hosts = hostdb::dvBuiltin(hostSet, nHosts);                          // not in the downloaded list: try the compiled-in one
+  for (int i = 0; i < nHosts; i++) if (!strcasecmp(hosts[i].id, id)) return &hosts[i];
   return nullptr;
 }
 

@@ -725,7 +725,19 @@ static void buildPresets(lv_obj_t* p) {
 }
 #ifdef BOARD_WS2
 static void cbPwSrc(lv_event_t*) { power::requestNextForce(); }
-static void cbPwCal(lv_event_t*) { power::requestCal(); }
+// A tap starts a calibration run. Cancelling takes a long press: one stray or ghost touch must not throw away hours of a run.
+static void cbPwCal(lv_event_t*) { if (power::calState() == power::Cal::OFF) power::requestCal(); }
+static void cbPwCalHold(lv_event_t* e) {
+  static uint32_t startMs = 0;
+  static bool armed = false;                                  // pressed while there was a run to cancel
+  const lv_event_code_t code = lv_event_get_code(e);
+  if (code == LV_EVENT_PRESSED) { startMs = millis(); armed = power::calState() != power::Cal::OFF; }
+  else if (code == LV_EVENT_PRESSING && armed && millis() - startMs >= LOCK_HOLD_MS) {
+    armed = false;
+    lv_indev_wait_release(lv_indev_active());                 // lifting the finger must not start a new run
+    power::requestCal();
+  }
+}
 // A 270 degree dial with the value in the middle and the unit under it. 88 px across.
 static void mkGauge(lv_obj_t* p, int i, int x, int y, int lo, int hi) {
   lv_obj_t* a = lv_arc_create(p);
@@ -764,22 +776,25 @@ static void buildPower(lv_obj_t* p) {
   pwCal   = mkLabel(p, FONT(14), COL_CYAN, 8, 169, 304);      // takes the basis line's place while there is something to say
   pwSrcBtn = mkBtn(p, "SOURCE: AUTO", 4, 191, 154, 45, cbPwSrc, 0, C_BLUE, FONT(14));
   pwCalBtn = mkBtn(p, "CALIBRATE", 162, 191, 154, 45, cbPwCal, 0, C_ORANGE, FONT(14));
+  lv_obj_add_event_cb(pwCalBtn, cbPwCalHold, LV_EVENT_ALL, nullptr);
 }
 static void updatePower(char* b, size_t bn) {
   const power::Estimator& e = power::est();
   const bool usb = e.source() == power::Src::USB;
   const int early = e.early(), pct = early >= 0 ? early : e.pct();          // early: a rough figure while the battery settles
-  if (usb) snprintf(b, bn, "USB"); else if (pct < 0) snprintf(b, bn, "--"); else snprintf(b, bn, "%s%d%%", early >= 0 ? "~" : "", pct);
+  const int chg = e.chargePct(), shown = chg >= 0 ? chg : pct;              // with a sensor: the counted charge, on USB too
+  if (chg >= 0) snprintf(b, bn, "%s%d%%", e.synced() ? "" : "~", chg); else if (usb) snprintf(b, bn, "USB"); else if (pct < 0) snprintf(b, bn, "--"); else snprintf(b, bn, "%s%d%%", early >= 0 ? "~" : "", pct);
   setText(pwBig, b);
   if (usb && e.currentOk() && e.ma() < -20) snprintf(b, bn, "On USB.%cCharging at %.0f mA", 10, -e.ma());
+  else if (usb && e.full()) snprintf(b, bn, "On USB.%cFully charged.", 10);
   else if (usb && e.hasMeter()) snprintf(b, bn, "On USB. Not charging%c(full, or switch off).", 10);
   else if (usb) snprintf(b, bn, "On USB.%cCharges if switch is on.", 10);
   else if (pct < 0) snprintf(b, bn, "On battery. Reading it in %d s", e.settleS());
   else if (early >= 0) snprintf(b, bn, "About %d h %02d m left%cSettling, %d s to go", e.earlyMinutes() / 60, e.earlyMinutes() % 60, 10, e.settleS());
   else snprintf(b, bn, "On battery for %lu h %02lu m%cAbout %d h %02d m left", (unsigned long)(e.onBatteryS() / 3600), (unsigned long)(e.onBatteryS() / 60 % 60), 10, e.minutesLeft() / 60, e.minutesLeft() % 60);
   setText(pwState, b);
-  lv_obj_set_width(pwBar, pct < 0 ? 0 : 304 * pct / 100);
-  lv_obj_set_style_bg_color(pwBar, pct <= 15 ? lv_color_hex(0xFF7A74) : pct <= 30 ? lv_color_hex(0xFFB300) : lv_color_hex(0x4ADE80), 0);
+  lv_obj_set_width(pwBar, shown < 0 ? 0 : 304 * shown / 100);
+  lv_obj_set_style_bg_color(pwBar, shown <= 15 ? lv_color_hex(0xFF7A74) : shown <= 30 ? lv_color_hex(0xFFB300) : lv_color_hex(0x4ADE80), 0);
   {                                                           // green = charging, amber = drawn from the battery
     const float ma = e.ma(), w = e.mv() * ma / 1e6f;
     const uint32_t flow = ma < 0 ? 0x4ADE80 : 0xFFB300;
@@ -790,19 +805,20 @@ static void updatePower(char* b, size_t bn) {
       snprintf(b, bn, "%.2f", w);  setGauge(2, (int)(fabsf(w) * 1000), flow, b, "W");
     } else { setGauge(1, 0, flow, "--", "mA"); setGauge(2, 0, flow, "--", "W"); }
   }
-  if (e.hasMeter()) snprintf(b, bn, "INA219. %s %.0f mAh usable", e.calibrated ? "Calibrated:" : "Not calibrated, using", e.capacityMah());
+  if (e.counted()) snprintf(b, bn, "%.0f of %.0f mAh. %s", e.chargeMah(), e.capacityMah(), e.calibrated ? "Calibrated" : "Not calibrated");
+  else if (e.hasMeter()) snprintf(b, bn, "INA219. %s %.0f mAh", e.calibrated ? "Calibrated:" : "Not calibrated:", e.capacityMah());
   else if (e.calibrated) snprintf(b, bn, "Calibrated: %d h %02d m from full", (int)e.runtimeMin / 60, (int)e.runtimeMin % 60);
   else snprintf(b, bn, "Not calibrated (using 230 mA)");
   setText(pwBasis, b);
   const power::Cal cs = power::calState();
   if (cs == power::Cal::ARMED) snprintf(b, bn, "Waiting: unplug a fully charged unit.");
-  else if (cs == power::Cal::RUNNING) snprintf(b, bn, "Calibrating %d h %02d m. Run until it stops.", power::calMinutes() / 60, power::calMinutes() % 60);
+  else if (cs == power::Cal::RUNNING) snprintf(b, bn, "Calibrating: %d h %02d m so far", power::calMinutes() / 60, power::calMinutes() % 60);
   else if (power::calNote()[0]) snprintf(b, bn, "Calibration %s", power::calNote());
   else b[0] = 0;
   setText(pwCal, b);
   if (b[0]) lv_obj_add_flag(pwBasis, LV_OBJ_FLAG_HIDDEN); else lv_obj_remove_flag(pwBasis, LV_OBJ_FLAG_HIDDEN);
   btnText(pwSrcBtn, e.force() == power::Force::AUTO ? "SOURCE: AUTO" : e.force() == power::Force::USB ? "SOURCE: USB" : "SOURCE: BATTERY");
-  btnText(pwCalBtn, cs == power::Cal::OFF ? "CALIBRATE" : "CANCEL CAL");
+  btnText(pwCalBtn, cs == power::Cal::OFF ? "CALIBRATE" : "HOLD TO CANCEL");
 }
 #endif
 static void buildModem(lv_obj_t* p) {
@@ -974,10 +990,16 @@ static void updateHome(uint32_t now, const mmdvm::Info& m, const mmdvm::RfConfig
     lv_obj_set_width(lblWifi, bp < 0 ? 156 : 112);
     if (bp < 0) b[0] = 0; else snprintf(b, bn, "%d%%", bp);
 #ifdef BOARD_WS2
-    if (power::est().source() == power::Src::USB) strlcpy(b, "USB", bn); else if (power::est().early() >= 0) snprintf(b, bn, "~%d%%", bp); else if (bp >= 0 && power::est().pct() < 0) strlcpy(b, "--", bn);
+    const int chg = power::est().chargePct();                                 // counted charge: shown on USB too, green while charging
+    if (chg >= 0) snprintf(b, bn, "%s%d%%", power::est().synced() ? "" : "~", chg);
+    else if (power::est().source() == power::Src::USB) strlcpy(b, "USB", bn); else if (power::est().early() >= 0) snprintf(b, bn, "~%d%%", bp); else if (bp >= 0 && power::est().pct() < 0) strlcpy(b, "--", bn);
 #endif
     setText(lblBat, b);
-    lv_obj_set_style_text_color(lblBat, bp <= 15 ? lv_color_hex(0xFF7A74) : bp <= 30 ? lv_color_hex(0xFFB300) : lv_color_hex(0xFFFFFF), 0); }
+    int lv = bp; bool in = false;
+#ifdef BOARD_WS2
+    if (power::est().chargePct() >= 0) { lv = power::est().chargePct(); in = power::est().currentOk() && power::est().ma() < -20; }
+#endif
+    lv_obj_set_style_text_color(lblBat, in ? lv_color_hex(0x4ADE80) : lv <= 15 ? lv_color_hex(0xFF7A74) : lv <= 30 ? lv_color_hex(0xFFB300) : lv_color_hex(0xFFFFFF), 0); }
 
   lv_color_t col = COL_TXT;
   if (echo::busy())                                   { snprintf(b, bn, "ECHO TX %d/%d", echo::txSent(), echo::txTotal()); col = COL_BAD; }

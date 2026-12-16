@@ -10,14 +10,14 @@
 
 namespace power {
 
-static const float    CAPACITY_MAH  = 1500.0f;
+static const float    CAPACITY_MAH  = 1500.0f;        // battery size unless another is set (serial 'A mAh')
 static const float    LOAD_MA       = 230.0f;
 static const float    USABLE        = 0.92f;          // share of the rated capacity that is used before the board drops out
 static const int      CURVE_N       = 21;             // voltage at 0, 5, 10 ... 100 %
-static const int      CAL_MAX       = 240;            // calibration samples ...
-static const uint32_t CAL_STEP_S    = 180;            // ... one every 3 minutes (12 hours)
+static const int      CAL_MAX       = 400;            // calibration samples ...
+static const uint32_t CAL_STEP_S    = 180;            // ... one every 3 minutes (20 hours)
 static const int      CAL_MIN       = 60;             // at least 3 hours for a usable run
-static const int      CAL_FULL_MV   = 4000;           // a run must start above this (under load)
+static const int      CAL_FULL_MV   = 3850;           // a run must start above this: a full cell reads under 4.0 V with the unit drawing from it
 static const int      CAL_END_MV    = 3600;           // and end below this
 static const int      USB_MV        = 4170;           // only the charger holds the pin this high while the unit is running
 static const int      STEP_MV       = 100;            // plug / unplug jump
@@ -29,6 +29,13 @@ static const float    DISCHARGE_MA  = 40.0f;          // more than this out of t
 // nothing. The unit takes about 230 mA, so anything above FALSE_MA means exactly that: on USB, charger idle.
 static const float    FALSE_MA      = 500.0f;
 static const int      FALSE_HOLD    = 3;              // good readings needed before the sensor is believed again
+
+// Charge counter (sensor only): mAh in and out of the battery. A completed charge sets it to the capacity.
+static const float    CHARGE_EFF    = 0.99f;          // share of the charging current that is stored
+static const int      FULL_MV       = 4100;           // a charge can only be complete above this
+static const float    TAPER_MA      = 250.0f;         // ... and after the charging current has fallen below this
+static const uint32_t FULL_HOLD_MS  = 300000;         // ... and then stayed at nothing for this long
+static const float    RECHECK_PCT   = 30.0f;          // at switch-on the voltage overrules a saved count that is this far out
 
 enum class Src : uint8_t { UNKNOWN, USB, BATTERY };
 enum class Force : uint8_t { AUTO, USB, BATTERY };
@@ -76,7 +83,13 @@ class Estimator {
   bool    calibrated = false;
 
   Estimator() { useDefault(); }
-  void useDefault() { memcpy(curve, defaultCurve(), sizeof curve); runtimeMin = defaultRuntimeMin(); calibrated = false; capacity_ = 0; }
+  void useDefault() { memcpy(curve, defaultCurve(), sizeof curve); runtimeMin = rated_ * USABLE / LOAD_MA * 60.0f; calibrated = false; capacity_ = 0; }
+  float    ratedMah() const { return rated_; }
+  bool     setRated(float mah) {                      // the fitted battery's size; only matters until a calibration run has measured it
+    if (mah < 200 || mah > 20000) return false;
+    rated_ = mah; if (!calibrated) runtimeMin = rated_ * USABLE / LOAD_MA * 60.0f;
+    return true;
+  }
   void useLearned(const int16_t* c, float rt, float capMah = 0) { memcpy(curve, c, sizeof curve); runtimeMin = rt; calibrated = true; capacity_ = capMah; }
   float    capacityMah() const { return capacity_ > 0 ? capacity_ : runtimeMin / 60.0f * LOAD_MA; }   // usable, full to switch-off
   bool     hasMeter() const { return meter_; }
@@ -92,8 +105,15 @@ class Estimator {
   int      settleS() const { return src_ == Src::BATTERY && pct_ < 0 && settleMs_ > 0 ? (int)(settleMs_ / 1000) : 0; }
   int      pct()     const { return ready() ? (int)(pct_ + 0.5f) : -1; }
   int      minutesLeft() const {
-    return ready() ? minutesFor(pct_) : -1;
+    if (!ready()) return -1;
+    return minutesFor(counted() ? 100.0f * chg_ / capacityMah() : pct_);
   }
+  bool     counted() const { return meter_ && chg_ >= 0; }                         // the level comes from the charge counter
+  int      chargePct() const { return counted() ? (int)(100.0f * chargeMah() / capacityMah() + 0.5f) : -1; }
+  float    chargeMah() const { return chg_ > capacityMah() ? capacityMah() : chg_; }  // -1 = not known yet
+  bool     synced()  const { return synced_; }                                    // a full charge or calibration has set it
+  bool     full()    const { return full_; }                                      // the charge is complete (on USB)
+  void     setCharge(float mah, bool synced) { chg_ = mah; synced_ = synced; }
   // While the battery settles: what the voltage says now. It may read high just after charging, so it is shown as "about"
   // and is not saved or used for calibration.
   int      early()   const { return src_ == Src::BATTERY && pct_ < 0 && onBatMs_ >= EARLY_MS ? (int)(pctFromCurve(curve, fast_) + 0.5f) : -1; }
@@ -136,6 +156,7 @@ class Estimator {
       settleMs_ = unplugged ? SETTLE_MS : SWITCH_ON_MS;
       if (s == Src::USB) saved_ = -1;                                              // charged since: the old level means nothing
     }
+    if (meter_) count(dtMs, ma);
     if (src_ != Src::BATTERY) return;
     onBatMs_ += dtMs;
     if (pct_ < 0) {
@@ -144,6 +165,11 @@ class Estimator {
         const float v = pctFromCurve(curve, fast_);
         pct_ = (saved_ >= 0 && v - saved_ < 15 && saved_ - v < 15) ? saved_ : v;    // switched off and on again: carry on counting
         saved_ = -1;
+        if (meter_) {                                    // first count, or a saved one that cannot be right
+          const bool wrong = atStart_ && chg_ >= 0 && fabsf(100.0f * chargeMah() / capacityMah() - v) > RECHECK_PCT;
+          if (chg_ < 0 || wrong) { chg_ = pct_ / 100.0f * capacityMah(); synced_ = false; }
+          atStart_ = false;
+        }
       }
       return;
     }
@@ -156,6 +182,22 @@ class Estimator {
 
  private:
   static const int HN = 6;
+  // ma: + out of the battery, - into it (0 when the reading is nonsense). The end of a charge is: it was charging, the current tapered
+  // away, and the voltage is high. A battery switched off in mid charge shows no taper, so it is not taken for a full one.
+  void count(uint32_t dtMs, float ma) {
+    if (chg_ >= 0) {
+      chg_ -= ma * (ma < 0 ? CHARGE_EFF : 1.0f) * (dtMs / 3600000.0f);
+      chg_ = chg_ < 0 ? 0 : chg_ > capacityMah() ? capacityMah() : chg_;
+    }
+    if (src_ != Src::USB) { lastIn_ = 0; fullMs_ = 0; full_ = false; return; }
+    if (ma < -DISCHARGE_MA) { lastIn_ = -ma; fullMs_ = 0; full_ = false; return; }
+    if (lastIn_ <= 0 || lastIn_ > TAPER_MA || fast_ < FULL_MV) { fullMs_ = 0; return; }
+    fullMs_ += dtMs;
+    if (fullMs_ >= FULL_HOLD_MS) { chg_ = capacityMah(); synced_ = true; full_ = true; lastIn_ = 0; fullMs_ = 0; }
+  }
+  float    chg_ = -1, lastIn_ = 0;
+  uint32_t fullMs_ = 0;
+  bool     synced_ = false, full_ = false, atStart_ = true;
   int minutesFor(float level) const {
     const float full = meter_ && avg_ > DISCHARGE_MA ? capacityMah() / avg_ * 60.0f : runtimeMin;
     return (int)(level / 100.0f * full + 0.5f);
@@ -167,7 +209,7 @@ class Estimator {
   uint64_t onBatMs_ = 0;
   Src      src_ = Src::UNKNOWN;
   Force    force_ = Force::AUTO;
-  float    capacity_ = 0, ma_ = 0, avg_ = 0;
+  float    capacity_ = 0, ma_ = 0, avg_ = 0, rated_ = CAPACITY_MAH;
   bool     meter_ = false;
   int      odd_ = 0, bad_ = 0;
 

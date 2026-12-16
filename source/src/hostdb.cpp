@@ -56,6 +56,7 @@ const YsfHost* ysf(int& n) {
   if (tabs[YSF].arr) { n = tabs[YSF].n; return (const YsfHost*)tabs[YSF].arr; }
   n = N_YSF_HOSTS; return YSF_HOSTS;
 }
+const DvHost* dvBuiltin(Set s, int& n) { n = builtinCount(s); return builtinDv(s); }
 const DvHost* dv(Set s, int& n) {
   if (tabs[s].arr) { n = tabs[s].n; return (const DvHost*)tabs[s].arr; }
   n = builtinCount(s); return builtinDv(s);

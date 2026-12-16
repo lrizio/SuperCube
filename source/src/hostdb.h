@@ -18,6 +18,7 @@ bool startUpdate();                // the button: false if a download is already
 const DextraHost* dextra(Set s, int& n);   // XRF / DCS / REF
 const YsfHost*    ysf(int& n);             // sorted by id
 const DvHost*     dv(Set s, int& n);       // P25 / NXDN (sorted by number), M17 (sorted by name)
+const DvHost*     dvBuiltin(Set s, int& n); // the list compiled in: the fallback for a name the download has dropped
 
 void selfTest();                   // serial "J": counts, lookups, rejection checks on made-up bad data, memory
 void shortStatus(char* out, size_t n);   // one line for the touch screen: "downloading...", "updated 2 days ago", ...

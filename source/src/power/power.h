@@ -15,6 +15,7 @@ int  calMinutes();                                      // length of the run so 
 const char* calNote();                                  // last calibration message ("" = none)
 void requestNextForce();                                // AUTO -> USB -> BATTERY -> AUTO
 void requestCal();                                      // start a run, or cancel the one under way
+void setRatedMah(int mah);                              // battery size, kept in flash (serial 'A mAh'); loop task only
 bool jumpText(int back, char* text, size_t n);          // recorded sharp current changes, back 0 = latest; false = none
 
 }  // namespace power
