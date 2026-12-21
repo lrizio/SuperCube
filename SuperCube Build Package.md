@@ -189,7 +189,7 @@ partition table and firmware. Check it against `SHA256SUMS.txt` from the same re
 
 ```powershell
 python -m pip install esptool
-python -m esptool --chip esp32s3 --port COM5 write_flash 0x0 SuperCube-ws2-v0.1.44-full.bin
+python -m esptool --chip esp32s3 --port COM5 write_flash 0x0 SuperCube-ws2-v0.1.45-full.bin
 ```
 
 This one file also overwrites the settings area, so Wi-Fi and your callsign must be entered again. (The web installer, section 5.0a, leaves them alone.) Replace `COM5` with the board's port. If it cannot connect, use the BOOT-hold download mode in 5.2. Afterwards go to section 6 and

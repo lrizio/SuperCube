@@ -1,6 +1,6 @@
 {
   "name": "SuperCube",
-  "version": "0.1.44",
+  "version": "0.1.45",
   "new_install_prompt_erase": false,
   "builds": [
     {
