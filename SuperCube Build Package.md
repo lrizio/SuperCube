@@ -175,15 +175,32 @@ See `modem_firmware/README.md`. Source: <https://github.com/juribeparada/MMDVM_H
 
 ## 5. Build and flash the SuperCube firmware
 
+### 5.0 Quick route: flash the ready-made file (no build tools)
+
+Each GitHub Release has `SuperCube-ws2-v<version>-full.bin`, one file for the Waveshare board (`ws2`) that includes the boot loader,
+partition table and firmware. Check it against `SHA256SUMS.txt` from the same release, then:
+
+```powershell
+python -m pip install esptool
+python -m esptool --chip esp32s3 --port COM5 write_flash 0x0 SuperCube-ws2-v0.1.43-full.bin
+```
+
+This one file also overwrites the settings area, so Wi-Fi and your callsign must be entered again. (The web installer, section 5.0a, leaves them alone.) Replace `COM5` with the board's port. If it cannot connect, use the BOOT-hold download mode in 5.2. Afterwards go to section 6 and
+**set your callsign first**: the ready-made file knows no callsign (it says N0CALL until you save yours on the web page).
+Building it yourself (5.1 and 5.2) gives the same result. **Not yet tested on the author's hardware** **[CONFIRM when done]**.
+
+
+### 5.0a Quick route in the browser
+
+Open <https://lrizio.github.io/SuperCube/> in Chrome or Edge, plug the board in, click INSTALL. Same firmware, nothing to install.
+
 ### 5.1 Prepare
 
 1. Install Python (python.org, tick *Add to PATH*), then in PowerShell: `python -m pip install platformio`
 2. Copy the `source` folder to a **short path**, for example `C:\SuperCube` (long paths break the build on Windows).
 3. In `C:\SuperCube\include`:
-   - **Edit `config.h`**. These values are compiled in and cannot be changed on the screen or the web page:
-     - `DMR_OWN_ID`: your 7-digit DMR ID
-     - `DMR_OWN_CALL`: your callsign
-     - the location and locator lines further down that block
+   - **You do not need to edit `config.h`.** Your callsign, DMR ID, locator and position are set on the web page after the first start
+     (section 6) and saved in flash, so they survive updates.
    - Copy `secrets.example.h` to `secrets.h` (**needed to build**). Put your Wi-Fi name and password in it. This is only the
      first-boot seed: later networks are managed on the touch screen. 2.4 GHz only.
    - Copy `dmr_secrets.example.h` to `dmr_secrets.h` only if you will use DMR. Fill in your network's host, port and password.
@@ -214,6 +231,8 @@ After a few seconds the screen shows HOME. If it shows NO MODEM, go to section 8
 
 | Setting | Where | Notes |
 |---|---|---|
+| **Callsign, locator, position** | web page, System tab, **Your station** | **do this first.** Until it is saved the unit identifies as N0CALL and the page shows a red warning. Saving restarts the unit |
+| **DMR ID**, DMR ESSID | web page, System tab | your 7-digit DMR ID (radioid.net); needed for DMR only |
 | Wi-Fi | touch screen WIFI page, or `config`/`secrets.h` seed | up to six networks remembered; strongest used |
 | No known Wi-Fi | automatic | the unit opens its own network; join it from a phone and open `http://192.168.50.1/` (see User Guide, "Away from home") |
 | Web login | web page, System tab | default **admin / admin**: change it at once |
@@ -223,7 +242,7 @@ After a few seconds the screen shows HOME. If it shows NO MODEM, go to section 8
 | Receive offset | RADIO, CALIBRATE | hold your radio's PTT while it measures (User Guide) |
 | Mode, reflector, talkgroup | MODE, LINK | one mode at a time; changing mode unlinks |
 
-Then: set your radio to the one universal channel (User Guide), link a reflector, and key up with an antenna fitted.
+Do not transmit until your callsign is saved. Then: set your radio to the one universal channel (User Guide), link a reflector, and key up with an antenna fitted.
 
 ## 7. Optional extras
 

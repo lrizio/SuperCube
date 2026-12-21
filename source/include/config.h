@@ -1,7 +1,7 @@
 // SuperCube pin map and constants: Waveshare ESP32-S3-Touch-LCD-2 + MMDVM hat. See WIRING.md.
 #pragma once
 
-#define FW_VERSION      "0.1.42"           // SuperSpotCoreS3 (from SuperSpotX 0.1.18): shown on screen; bump on every change
+#define FW_VERSION      "0.1.43"           // SuperSpotCoreS3 (from SuperSpotX 0.1.18): shown on screen; bump on every change
 
 #if defined(BOARD_WS2)
 // Waveshare ESP32-S3-Touch-LCD-2 (the SuperCube): modem on the UART header pins, verified 2026-12-08 (v0.1.12).
@@ -62,7 +62,7 @@
 #define RF_POWER_PCT    50               // default transmit power, percent
 #define DSTAR_MODULE    'D'
 
-// ===== EDIT THIS BLOCK BEFORE YOU BUILD: it identifies YOU. =====
+// ===== DEFAULTS for YOUR details. You can leave these as they are: set your callsign, locator and position on the web page (System tab, "Your station"), and your DMR ID next to it. They are saved in flash and survive updates. =====
 // Your DMR ID (from radioid.net) and callsign. The callsign is used on every mode; only calls from this DMR ID go to the DMR network.
 #define DMR_OWN_ID      1234567UL        // <-- your 7-digit DMR ID
 #define DMR_OWN_CALL    "N0CALL"         // <-- your callsign (up to 7 characters is used on D-STAR)

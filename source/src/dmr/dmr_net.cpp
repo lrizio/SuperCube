@@ -149,17 +149,17 @@ static void sendConfig() {                                              // 302 b
   memcpy(b, "RPTC", 4); idBytes((uint8_t*)b + 4);
   const mmdvm::RfConfig& c = mmdvm::config();
   char t[40];
-  put(b, 8, 8, DMR_OWN_CALL);
+  put(b, 8, 8, devname::ownCall());
   snprintf(t, sizeof t, "%09lu", (unsigned long)(c.rxHz + c.rxOffsetHz)); put(b, 16, 9, t);
   snprintf(t, sizeof t, "%09lu", (unsigned long)(c.txHz + c.txOffsetHz)); put(b, 25, 9, t);
   snprintf(t, sizeof t, "%02u", 1U); put(b, 34, 2, t);                                  // power in watts (hotspot: 1)
   snprintf(t, sizeof t, "%02u", c.dmrColorCode); put(b, 36, 2, t);
-  snprintf(t, sizeof t, "%08f", (double)DMR_LATITUDE); put(b, 38, 8, t);
-  snprintf(t, sizeof t, "%09f", (double)DMR_LONGITUDE); put(b, 46, 9, t);
+  snprintf(t, sizeof t, "%08f", devname::station().lat); put(b, 38, 8, t);
+  snprintf(t, sizeof t, "%09f", devname::station().lon); put(b, 46, 9, t);
   put(b, 55, 3, "000");
-  put(b, 58, 20, DMR_LOCATION); put(b, 78, 19, DMR_DESCRIPTION);
+  put(b, 58, 20, devname::station().place); put(b, 78, 19, devname::station().country);
   b[97] = '4';                                                                         // 4 = simplex hotspot
-  put(b, 98, 124, DMR_URL);
+  { char u[64]; snprintf(u, sizeof u, "https://www.qrz.com/db/%s", devname::ownCall()); put(b, 98, 124, u); }
   snprintf(t, sizeof t, "SuperSpot4 v%s", FW_VERSION); put(b, 222, 40, t);
   put(b, 262, 40, "ESP32");
   sendRaw((const uint8_t*)b, sizeof b);

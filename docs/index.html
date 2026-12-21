@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SuperCube web installer</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #1b2430; }
+  h1 { margin-bottom: .2rem; } h2 { margin-top: 2rem; }
+  .card { border: 1px solid #c9d3df; border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0; background: #f7fafd; }
+  .warn { border-color: #d9a400; background: #fff8e1; }
+  code { background: #eef2f6; padding: .1rem .3rem; border-radius: 4px; }
+  esp-web-install-button button { font-size: 1.1rem; padding: .6rem 1.4rem; border-radius: 8px; border: 0; background: #0a6ebd; color: #fff; cursor: pointer; }
+  small { color: #55616f; }
+</style>
+</head>
+<body>
+<h1>SuperCube web installer</h1>
+<p>Put the SuperCube firmware on a <b>Waveshare ESP32-S3-Touch-LCD-2</b> from this page. No tools to install.</p>
+
+<div class="card">
+  <h2 style="margin-top:0">Install firmware <span id="ver"></span></h2>
+  <esp-web-install-button manifest="manifest.json">
+    <button slot="activate">INSTALL SUPERCUBE FIRMWARE</button>
+    <span slot="unsupported">This browser cannot flash over USB. Use <b>Chrome</b> or <b>Edge</b> on a computer (not a phone, not Firefox or Safari).</span>
+    <span slot="not-allowed">Web flashing needs this page to be opened over https.</span>
+  </esp-web-install-button>
+  <p><small>You will be asked to pick the board's serial port. This replaces the firmware on the board. Saved settings (Wi-Fi, callsign) are normally kept; a failed or interrupted install may need them entered again.</small></p>
+</div>
+
+<h2>Before you click</h2>
+<ol>
+  <li>Plug the board's <b>USB-C</b> port into your computer with a <b>data</b> cable.</li>
+  <li>Use Chrome or Edge. Close any serial monitor or other flashing tool that has the board open.</li>
+  <li>If no port appears or it cannot connect: <b>hold BOOT, tap RST, release BOOT</b>, then try again. Tap RST afterwards to start the board.</li>
+</ol>
+
+<div class="card warn">
+  <b>Set your callsign first.</b> The ready-made firmware has no callsign in it: until you save yours it identifies as <code>N0CALL</code>.
+  After flashing, join the board's Wi-Fi setup or your own network, open <code>http://supercube.local/</code>, and on the <b>System</b> tab fill in
+  <b>Your station</b> (callsign, locator, position) and your DMR ID. Do not transmit before that. You need an amateur radio licence to transmit.
+</div>
+
+<h2>After it is installed</h2>
+<ul>
+  <li>The board shows the home screen in a few seconds. Join your Wi-Fi on the touch screen (WIFI), then open <code>http://supercube.local/</code>.</li>
+  <li>Change the web login (it starts as <code>admin</code> / <code>admin</code>).</li>
+  <li>Full build guide, wiring, parts and the modem firmware: see the
+    <a href="https://github.com/lrizio/SuperCube/blob/main/SuperCube%20Build%20Package.md">Build Package</a>.</li>
+</ul>
+
+<h2>The modem (MMDVM_HS_Hat)</h2>
+<p>The hat's own firmware (v1.6 or newer, needed for M17) is written with an ST-Link, as described in the Build Package, section 4. A web page for that step is planned.</p>
+
+<p><small>First release of this installer: please <a href="https://github.com/lrizio/SuperCube/issues">report problems</a>.
+Flashing uses <a href="https://esphome.github.io/esp-web-tools/">ESP Web Tools</a>. A personal project shared as it is, with no warranty. GPL v2.</small></p>
+
+<script type="module" src="https://unpkg.com/esp-web-tools@10.0.1/dist/web/install-button.js?module"></script>
+<script>fetch('manifest.json').then(function(r){return r.json()}).then(function(m){document.getElementById('ver').textContent='v'+m.version}).catch(function(){});</script>
+</body>
+</html>

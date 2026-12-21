@@ -141,7 +141,7 @@ static String stateJson() {
   String o; o.reserve(4300);
   o += "{";
   kv(o, "fw", FW_VERSION, true); kn(o, "uptime", now / 1000); kn(o, "heap", ESP.getFreeHeap()); kn(o, "boots", appBootCount()); kv(o, "reset", appResetReason());
-  kv(o, "host", devHost.c_str()); kv(o, "name", devDisp.c_str()); kv(o, "label", devLabel.c_str()); kn(o, "dmr_id", (long)dmrnet::id()); kn(o, "essid", devname::essid()); kn(o, "time", epoch()); kb(o, "secured", secured()); kv(o, "web_user", wUser.c_str()); kb(o, "btn_dark", appButtonTextDark());
+  kv(o, "host", devHost.c_str()); kv(o, "name", devDisp.c_str()); kv(o, "label", devLabel.c_str()); kn(o, "dmr_id", (long)dmrnet::id()); kn(o, "essid", devname::essid()); kv(o, "call", devname::ownCall()); kb(o, "call_set", devname::callSet()); kv(o, "loc", devname::station().loc); kv(o, "place", devname::station().place); kv(o, "country", devname::station().country); { char q[24]; snprintf(q, sizeof q, "%.5f", devname::station().lat); kv(o, "lat", q); snprintf(q, sizeof q, "%.5f", devname::station().lon); kv(o, "lon", q); } kn(o, "time", epoch()); kb(o, "secured", secured()); kv(o, "web_user", wUser.c_str()); kb(o, "btn_dark", appButtonTextDark());
   o += ",\"ap\":{"; kb(o, "on", wifimgr::apActive(), true); kv(o, "ssid", wifimgr::apActive() ? wifimgr::apSsid() : ""); kv(o, "pass", wifimgr::apActive() ? wifimgr::apPass() : ""); kn(o, "clients", wifimgr::apClients()); o += "}";
   o += ",\"wifi\":{"; kb(o, "ok", wifimgr::connected(), true); kv(o, "ssid", wifimgr::ssid().c_str()); kn(o, "rssi", wifimgr::rssi()); kv(o, "ip", wifimgr::ip().toString().c_str()); kv(o, "msg", wifimgr::lastMessage()); o += "}";
   o += ",\"net\":{"; kv(o, "internet", health::internetName(), true); kn(o, "quality", health::quality());
@@ -737,6 +737,31 @@ static void handleName() {
   rebootAt = millis() + 1500;
 }
 
+static bool plainText(const String& t, size_t maxLen) {
+  if (t.length() > maxLen) return false;
+  for (size_t i = 0; i < t.length(); i++) { const char ch = t[i]; if (ch < 32 || ch > 126 || strchr("<>\"\\", ch)) return false; }
+  return true;
+}
+static void handleStation() {   // your callsign, locator and position: saved in flash, no recompile needed
+  if (secured() && !credOk()) { server.requestAuthentication(BASIC_AUTH, "SuperSpot"); return; }
+  String call = server.arg("call"); call.trim(); call.toUpperCase();
+  if (call.length() < 3 || call.length() > 10) return bad("callsign: 3 to 10 characters");
+  bool digit = false;
+  for (size_t i = 0; i < call.length(); i++) { const char ch = call[i]; if (isdigit((unsigned char)ch)) digit = true; if (!isalnum((unsigned char)ch) && ch != '/') return bad("callsign: letters, digits and / only"); }
+  if (!digit || call == "N0CALL") return bad("callsign: enter your own callsign");
+  String loc = server.arg("loc"); loc.trim(); loc.toUpperCase();
+  if (loc.length() != 4 && loc.length() != 6) return bad("locator: 4 or 6 characters, for example IO91WM");
+  for (size_t i = 0; i < loc.length(); i++) { const char ch = loc[i]; const bool want_letter = (i < 2) || (i >= 4); if (want_letter ? !(ch >= 'A' && ch <= 'X') : !isdigit((unsigned char)ch)) return bad("locator: for example IO91WM"); }
+  const double lat = server.arg("lat").toDouble(), lon = server.arg("lon").toDouble();
+  if (lat < -90 || lat > 90 || lon < -180 || lon > 180) return bad("position: latitude -90 to 90, longitude -180 to 180 (south and west negative)");
+  String place = server.arg("place"), country = server.arg("country"); place.trim(); country.trim();
+  if (!plainText(place, 20) || !plainText(country, 19)) return bad("town and country: plain characters, at most 20 and 19");
+  devname::saveStation(call, loc, lat, lon, place, country);
+  Serial.printf("[web] station set: %s %s\n", call.c_str(), loc.c_str());
+  ok("saved: restarting to use the new callsign");
+  rebootAt = millis() + 1500;
+}
+
 static void handleEssid() {
   if (secured() && !credOk()) { server.requestAuthentication(BASIC_AUTH, "SuperSpot"); return; }
   String d = server.arg("dmrid"); d.trim();                               // optional: your own DMR ID (6-7 digits); empty = leave as is
@@ -803,6 +828,7 @@ void begin() {
   server.on("/api/name", HTTP_POST, handleName);
   server.on("/api/label", HTTP_POST, handleLabel);
   server.on("/api/essid", HTTP_POST, handleEssid);
+  server.on("/api/station", HTTP_POST, handleStation);
   server.on("/api/wifi", HTTP_GET, handleWifi);
   server.on("/api/hosts", HTTP_GET, handleHosts);
   server.on("/api/hostdb", HTTP_GET, []() { if (authorised()) sendJson(hostdb::statusJson()); });
