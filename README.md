@@ -4,7 +4,7 @@ A pocket digital-voice hotspot with no Raspberry Pi: a **Waveshare ESP32-S3-Touc
 **MMDVM_HS_Hat** radio modem, with Wi-Fi and a web page. D-STAR, YSF/FCS, DMR, P25, NXDN and M17, one mode at a time.
 Optional: a lithium battery, and an INA219 sensor that shows battery volts, mA and watts.
 
-Firmware version 0.1.43. On the web page (System tab) you can type a **label** for the hotspot; apps such as
+Firmware version 0.1.44. On the web page (System tab) you can type a **label** for the hotspot; apps such as
 [ShackDash](https://github.com/lrizio/ShackDash) and [Hotspot Control](https://github.com/lrizio/HotspotControl) show it with the hotspot name,
 or the linked reflector while it is blank.
 
@@ -24,10 +24,10 @@ or the linked reflector while it is blank.
 1. Install Python, then run `python -m pip install platformio`
 2. Copy `source` to a short path, for example `C:\SuperCube`
 3. In `include`: copy `secrets.example.h` to `secrets.h`
-   (needed to build), and copy `dmr_secrets.example.h` to `dmr_secrets.h` if you will use DMR.
+   (needed to build), (for DMR, set your network on the web page afterwards).
 4. Wire the hat (see `WIRING.md`).
 5. Plug in the board's USB-C and run `pio run -e ws2 -t upload --upload-port COMn` (the full steps, including the modem firmware, are in the Build Package)
-6. Join your Wi-Fi on the touch screen, open `http://supercube.local/`, **enter your callsign, locator and DMR ID** on the System tab ("Your station"), **change the web login** (it starts as admin / admin),
+6. Join your Wi-Fi on the touch screen, open `http://supercube.local/`, **enter your callsign, locator, DMR ID and DMR network** on the System tab ("Your station"), **change the web login** (it starts as admin / admin),
    set your frequency and link a reflector.
 
 The `cores3` build (M5Stack CoreS3) is included but not recommended: the author's unit switched itself off with the modem hat

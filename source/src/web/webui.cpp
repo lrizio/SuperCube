@@ -191,6 +191,7 @@ static String stateJson() {
   // DMR network
   o += ",\"dmr\":{"; kb(o, "enabled", dmrnet::enabled(), true); kb(o, "connected", dmrnet::connected()); kv(o, "state", dmrnet::stateName()); kv(o, "msg", dmrnet::message()); kv(o, "net", dmrnet::targetName());
   kn(o, "tg", dmrnet::talkgroup()); kv(o, "options", dmrnet::options()); kv(o, "tx_note", dmrvoice::lastTxNote());
+  kv(o, "host", dmrnet::host()); kn(o, "port", dmrnet::port()); kv(o, "net_name", dmrnet::targetName()); kv(o, "def_options", dmrnet::defaultOptions()); kb(o, "has_pass", dmrnet::hasPassword()); kn(o, "src", dmrnet::source());
   o += ",\"recent\":["; for (int i = 0; i < dmrnet::recentCount(); i++) { if (i) o += ","; o += String((unsigned long)dmrnet::recentTg(i)); } o += "]";
   const dmrnet::NetCall& nc = dmrnet::lastCall(); kn(o, "call_src", nc.src); kn(o, "call_tg", nc.dst); kn(o, "call_slot", nc.slot); kn(o, "call_age", nc.lastMs ? (long)(now - nc.lastMs) / 1000 : -1);
   o += "}}";
@@ -762,6 +763,27 @@ static void handleStation() {   // your callsign, locator and position: saved in
   rebootAt = millis() + 1500;
 }
 
+static void handleDmrNet() {   // the DMR network login (server, port, password): saved in flash. The password is never sent back to the browser.
+  if (secured() && !credOk()) { server.requestAuthentication(BASIC_AUTH, "SuperSpot"); return; }
+  String host = server.arg("host"); host.trim();
+  if (!host.length()) { dmrnet::saveNetwork("", 0, "", "", ""); ok("saved network removed: restarting"); rebootAt = millis() + 1500; return; }
+  if (host.length() > 63) return bad("server: at most 63 characters");
+  for (size_t i = 0; i < host.length(); i++) { const char ch = host[i]; if (!isalnum((unsigned char)ch) && ch != '.' && ch != '-') return bad("server: a host name or IP address, without http:// or a port"); }
+  const long port = server.arg("port").toInt();
+  if (port < 1 || port > 65535) return bad("port: 1 to 65535 (usually 62031)");
+  String pass = server.arg("pass");
+  if (!pass.length()) {                                            // keep the current password only for the same server, so it cannot be redirected
+    if (!host.equalsIgnoreCase(dmrnet::host()) || !dmrnet::hasPassword()) return bad("password: type the network password");
+    pass = dmrnet::savedPassword();
+  }
+  String name = server.arg("name"), opts = server.arg("options"); name.trim(); opts.trim();
+  if (!plainText(pass, 64) || !plainText(name, 39) || !plainText(opts, 159)) return bad("plain characters only (password 64, name 39, options 159 at most)");
+  dmrnet::saveNetwork(host.c_str(), (uint16_t)port, pass.c_str(), opts.c_str(), name.c_str());
+  Serial.printf("[web] DMR network set: %s:%ld\n", host.c_str(), port);
+  ok("saved: restarting to use the new DMR network");
+  rebootAt = millis() + 1500;
+}
+
 static void handleEssid() {
   if (secured() && !credOk()) { server.requestAuthentication(BASIC_AUTH, "SuperSpot"); return; }
   String d = server.arg("dmrid"); d.trim();                               // optional: your own DMR ID (6-7 digits); empty = leave as is
@@ -829,6 +851,7 @@ void begin() {
   server.on("/api/label", HTTP_POST, handleLabel);
   server.on("/api/essid", HTTP_POST, handleEssid);
   server.on("/api/station", HTTP_POST, handleStation);
+  server.on("/api/dmrnet", HTTP_POST, handleDmrNet);
   server.on("/api/wifi", HTTP_GET, handleWifi);
   server.on("/api/hosts", HTTP_GET, handleHosts);
   server.on("/api/hostdb", HTTP_GET, []() { if (authorised()) sendJson(hostdb::statusJson()); });

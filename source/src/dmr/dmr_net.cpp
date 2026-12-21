@@ -87,23 +87,65 @@ bool setTalkgroup(uint32_t tg) {
   return true;
 }
 
+// ── network login: saved from the web page (flash, namespace "dmrcfg"), else dmr_secrets.h if it was built in, else none ──
+static int cfgSrc = 0;                                            // 0 none, 1 web page, 2 dmr_secrets.h
+static bool passSet = false;
+const char* host() { return tHost; }
+uint16_t port() { return tPort; }
+const char* defaultOptions() { return defOpts; }
+bool hasPassword() { return passSet; }
+int source() { return cfgSrc; }
+
+static uint32_t loginId(uint32_t fallback) { return (devname::dmrId() ? devname::dmrId() : fallback) * 100 + (uint32_t)devname::essid(); }
+
+static void loadTarget() {
+  Preferences p; p.begin("dmrcfg", false);
+  const String h = p.getString("host", "");
+  if (h.length()) {
+    setTarget(h.c_str(), p.getUShort("port", 62031), loginId(devname::ownId()), p.getString("pass", "").c_str(), p.getString("opts", "").c_str(), p.getString("name", "").c_str());
+    cfgSrc = 1;
+  }
+  p.end();
+#ifdef HAVE_DMR_SECRETS
+  if (!cfgSrc) {
+    setTarget(DMRNET_HOST, DMRNET_PORT, loginId((uint32_t)(DMRNET_ID / 100)), DMRNET_PASSWORD, DMRNET_OPTIONS, DMRNET_NAME);
+    cfgSrc = 2;
+  }
+#endif
+  passSet = tPass[0] != 0;
+  strlcpy(defOpts, tOpts, sizeof defOpts);
+}
+
+bool saveNetwork(const char* host, uint16_t port, const char* password, const char* options, const char* name) {
+  Preferences p; p.begin("dmrcfg", false);
+  if (!host[0]) p.clear();                                        // empty server: forget the web settings
+  else {
+    p.putString("host", host); p.putUShort("port", port); p.putString("opts", options); p.putString("name", name);
+    p.putString("pass", password);
+  }
+  p.end();
+  return true;
+}
+
+String savedPassword() {
+  if (cfgSrc == 0) return String();
+  return String(tPass);
+}
+
 void begin() {
   tgPrefs.begin("dmr", false);
   selTg = tgPrefs.getUInt("tg", 0);
   univ = tgPrefs.getBool("univ", false);
   nRecent = tgPrefs.getBytes("rec", recents, sizeof recents) / sizeof recents[0];
-#ifdef HAVE_DMR_SECRETS
-  setTarget(DMRNET_HOST, DMRNET_PORT, (devname::dmrId() ? devname::dmrId() : (uint32_t)(DMRNET_ID / 100)) * 100 + (uint32_t)devname::essid(), DMRNET_PASSWORD, DMRNET_OPTIONS, DMRNET_NAME);
-  strlcpy(defOpts, DMRNET_OPTIONS, sizeof defOpts);
+  loadTarget();
 #ifdef DMR_TEST_HOST                                              // bench build only: talk to tools/fake_master.py instead of a real network
-  setTarget(DMR_TEST_HOST, 62031, tId, "testpass123", DMRNET_OPTIONS, "TEST master");
+  setTarget(DMR_TEST_HOST, 62031, tId, "testpass123", defOpts, "TEST master");
+  cfgSrc = 2;
 #endif
+  if (!cfgSrc) { snprintf(msg, sizeof msg, "no network configured"); return; }
   applyOptions();
   snprintf(msg, sizeof msg, "off (%s)", targetName());
   if (tgPrefs.getBool("auto", false)) enable(true);               // stay on the network across reboots (dropped again if the mode is not DMR)
-#else
-  snprintf(msg, sizeof msg, "no network configured");
-#endif
 }
 
 static void closeSocket() { if (udpOpen) { udp.stop(); udpOpen = false; } }

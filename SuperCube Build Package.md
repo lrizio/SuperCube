@@ -189,7 +189,7 @@ partition table and firmware. Check it against `SHA256SUMS.txt` from the same re
 
 ```powershell
 python -m pip install esptool
-python -m esptool --chip esp32s3 --port COM5 write_flash 0x0 SuperCube-ws2-v0.1.43-full.bin
+python -m esptool --chip esp32s3 --port COM5 write_flash 0x0 SuperCube-ws2-v0.1.44-full.bin
 ```
 
 This one file also overwrites the settings area, so Wi-Fi and your callsign must be entered again. (The web installer, section 5.0a, leaves them alone.) Replace `COM5` with the board's port. If it cannot connect, use the BOOT-hold download mode in 5.2. Afterwards go to section 6 and
@@ -210,7 +210,8 @@ Open <https://lrizio.github.io/SuperCube/> in Chrome or Edge, plug the board in,
      (section 6) and saved in flash, so they survive updates.
    - Copy `secrets.example.h` to `secrets.h` (**needed to build**). Put your Wi-Fi name and password in it. This is only the
      first-boot seed: later networks are managed on the touch screen. 2.4 GHz only.
-   - Copy `dmr_secrets.example.h` to `dmr_secrets.h` only if you will use DMR. Fill in your network's host, port and password.
+   - `dmr_secrets.h` is optional: the DMR network can be set on the web page instead (section 6). If you prefer to build it in, copy
+     `dmr_secrets.example.h` to `dmr_secrets.h` and fill in your network's host, port and password.
    - Optional: copy `web_secrets.example.h` to `web_secrets.h` to protect the web page with a password.
 4. **Never publish `secrets.h`, `dmr_secrets.h` or `web_secrets.h`.**
 
@@ -240,6 +241,7 @@ After a few seconds the screen shows HOME. If it shows NO MODEM, go to section 8
 |---|---|---|
 | **Callsign, locator, position** | web page, System tab, **Your station** | **do this first.** Until it is saved the unit identifies as N0CALL and the page shows a red warning. Saving restarts the unit |
 | **DMR ID**, DMR ESSID | web page, System tab | your 7-digit DMR ID (radioid.net); needed for DMR only |
+| **DMR network** (server, port, password) | web page, System tab, **DMR network** | from your DMR network; needed for DMR only. Saving restarts the unit |
 | Wi-Fi | touch screen WIFI page, or `config`/`secrets.h` seed | up to six networks remembered; strongest used |
 | No known Wi-Fi | automatic | the unit opens its own network; join it from a phone and open `http://192.168.50.1/` (see User Guide, "Away from home") |
 | Web login | web page, System tab | default **admin / admin**: change it at once |
