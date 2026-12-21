@@ -12,9 +12,11 @@ or the linked reflector while it is blank.
 
 | File | What it is |
 |---|---|
+| [`SuperCube Build Package.md`](SuperCube%20Build%20Package.md) | **start here to build one**: parts, wiring, writing the modem firmware with an ST-Link, build and flash, first set-up, case, troubleshooting |
 | `SuperCube User Guide.pdf` | every screen, the wiring, battery and current sensor, the web page, troubleshooting |
 | `WIRING.md` | the connections |
 | `source/` | the firmware (PlatformIO project) |
+| `case/` | 3D-print files (.3MF) for three cases, two with room for a battery |
 | `modem_firmware/` | MMDVM_HS v1.6.0 for the single-radio MMDVM_HS_Hat (14.7456 MHz), with notes |
 
 ## Build and flash (Windows)
@@ -24,7 +26,7 @@ or the linked reflector while it is blank.
 3. In `include`: **edit `config.h`** (your callsign, DMR ID, location, locator), copy `secrets.example.h` to `secrets.h`
    (needed to build), and copy `dmr_secrets.example.h` to `dmr_secrets.h` if you will use DMR.
 4. Wire the hat (see `WIRING.md`).
-5. Plug in the board's USB-C and run `pio run -e ws2 -t upload --upload-port COMn`
+5. Plug in the board's USB-C and run `pio run -e ws2 -t upload --upload-port COMn` (the full steps, including the modem firmware, are in the Build Package)
 6. Join your Wi-Fi on the touch screen, open `http://supercube.local/`, **change the web login** (it starts as admin / admin),
    set your frequency and link a reflector.
 
