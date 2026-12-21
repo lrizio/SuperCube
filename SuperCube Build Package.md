@@ -122,6 +122,13 @@ as printed:
   while the ST-Link is attached.
 - Do not connect an antenna to a powered hat for this: it does not transmit unless commanded, but there is no reason to.
 
+### 4.1a The easy way: in the browser
+
+With the wiring above, open <https://lrizio.github.io/SuperCube/modem.html> in Chrome or Edge. It connects to the ST-Link, checks the chip
+is an STM32F10x, saves a backup of the hat's firmware, then erases, writes and verifies v1.6.0. On Windows the ST-Link first needs the
+WinUSB driver (Zadig; the page explains). **Not yet tried on a hat by the author** **[CONFIRM when done]**. Skip to 4.5 if you use it.
+The tools below do the same job.
+
 ### 4.2 Install a tool (pick one)
 
 - **STM32CubeProgrammer** (ST, free, Windows/Linux/macOS): graphical and the easiest. Install the ST-Link driver it offers.

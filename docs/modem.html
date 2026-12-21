@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SuperCube modem programmer</title>
+<style>
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; color: #1b2430; }
+  h1 { margin-bottom: .2rem; } h2 { margin-top: 1.6rem; }
+  .card { border: 1px solid #c9d3df; border-radius: 10px; padding: 1rem 1.2rem; margin: 1rem 0; background: #f7fafd; }
+  .warn { border-color: #d9a400; background: #fff8e1; }
+  .bad { border-color: #c0392b; background: #fdecea; }
+  code { background: #eef2f6; padding: .1rem .3rem; border-radius: 4px; }
+  button { font-size: 1rem; padding: .5rem 1.1rem; border-radius: 8px; border: 0; background: #0a6ebd; color: #fff; cursor: pointer; margin: .2rem .3rem .2rem 0; }
+  button:disabled { background: #9aa7b5; cursor: not-allowed; }
+  button.danger { background: #b3261e; }
+  #log { font: 13px/1.4 ui-monospace, Consolas, monospace; background: #101820; color: #d7e3ee; padding: .7rem; border-radius: 8px; min-height: 6rem; max-height: 22rem; overflow: auto; white-space: pre-wrap; }
+  #log .error { color: #ff8a80; } #log .warning { color: #ffd180; } #log .debug, #log .verbose { color: #7f93a6; }
+  #log progress { width: 12rem; vertical-align: middle; }
+  table { border-collapse: collapse; } td { padding: .15rem .8rem .15rem 0; }
+  small { color: #55616f; }
+  ol li { margin-bottom: .3rem; }
+</style>
+</head>
+<body>
+<h1>SuperCube modem programmer</h1>
+<p>Write the <b>MMDVM_HS v1.6.0</b> firmware to a single-radio <b>MMDVM_HS_Hat</b> (14.7456 MHz) with an <b>ST-Link V2</b>, from your browser.
+M17 needs v1.6 or newer. <a href="./">Back to the firmware installer</a>.</p>
+
+<div class="card bad" id="unsupported" style="display:none">
+  This browser cannot use USB devices. Use <b>Chrome</b> or <b>Edge</b> on a computer (not a phone, not Firefox or Safari).
+</div>
+
+<h2>1. Wire it</h2>
+<div class="card">
+  <p>Hat <b>disconnected from the SuperCube</b>, no other power on it. The ST-Link powers the hat. Four leads to the hat's <b>STLink</b> pads:</p>
+  <table>
+    <tr><td><b>ST-Link</b></td><td>GND</td><td>SWCLK</td><td>SWDIO</td><td>3.3V</td></tr>
+    <tr><td><b>Hat pad</b></td><td>GND</td><td>CLK</td><td>DIO</td><td>3v3</td></tr>
+  </table>
+  <p><small>Check the labels on your hat before connecting. Details and a photo: the <a href="https://github.com/lrizio/SuperCube/blob/main/SuperCube%20Build%20Package.md">Build Package</a>, section 4.</small></p>
+</div>
+
+<h2>2. Windows only: the ST-Link driver</h2>
+<div class="card warn">
+  Chrome and Edge can only use an ST-Link that has the <b>WinUSB</b> driver. If the list in step 3 is empty on Windows, install WinUSB for the
+  ST-Link with <a href="https://zadig.akeo.ie/">Zadig</a> (choose the ST-Link, driver WinUSB, Replace Driver). That stops ST's own tools from seeing it until you
+  switch the driver back. macOS and Linux need no driver (Linux may need a udev rule).
+</div>
+
+<h2>3. Connect</h2>
+<div class="card">
+  <button id="connect">CONNECT ST-LINK</button>
+  <div id="target" style="margin-top:.6rem"><small>Not connected.</small></div>
+</div>
+
+<h2>4. Back up what is on the hat</h2>
+<div class="card">
+  <button id="backup" disabled>READ AND SAVE BACKUP</button> <span id="backupMsg"><small>Saves the hat's current firmware as a .bin file, so you can go back.</small></span>
+</div>
+
+<h2>5. Write v1.6.0</h2>
+<div class="card">
+  <p>File: <code>MMDVM_HS_Hat_v1.6.0_14.7456MHz_183a03f.bin</code> (<span id="fwInfo">checking</span>). Only for a <b>single-radio MMDVM_HS_Hat with a 14.7456 MHz</b> reference.</p>
+  <p><label><input type="checkbox" id="okHat"> This is a single-radio MMDVM_HS_Hat, 14.7456 MHz, and nothing else is powering it.</label></p>
+  <p><label><input type="checkbox" id="noBackup"> I am writing without a backup (not recommended).</label></p>
+  <button id="write" class="danger" disabled>ERASE AND WRITE v1.6.0</button>
+  <div id="writeMsg"></div>
+</div>
+
+<h2>Log</h2>
+<div id="log"></div>
+
+<p><small>Uses <a href="https://github.com/devanlai/webstlink">webstlink</a> (MIT). The write is verified after programming. A failed write can be repeated: the
+ST-Link route cannot damage the chip's built-in boot loader. First release of this page, not yet tried on a hat by the author: please
+<a href="https://github.com/lrizio/SuperCube/issues">report problems</a>. A personal project shared as it is, with no warranty. The firmware is MMDVM_HS (GPL v2).</small></p>
+
+<script type="module">
+import * as libstlink from './stlink/lib/package.js';
+import WebStlink from './stlink/webstlink.js';
+
+const FW_URL = 'modem/MMDVM_HS_Hat_v1.6.0_14.7456MHz_183a03f.bin';
+const FW_SHA256 = '8abe0bea0d6f86b80571306b27e9d55189eb44868f9db89820ecfc7749d1c8a9';
+const FW_SIZE = 54668;
+const $ = id => document.getElementById(id);
+const logEl = $('log');
+const logger = new libstlink.Logger(1, logEl);
+let stlink = null, device = null, target = null, fwBytes = null, backupDone = false, busy = false;
+
+if (!navigator.usb) { $('unsupported').style.display = 'block'; $('connect').disabled = true; }
+
+async function loadFirmware() {
+  try {
+    const buf = new Uint8Array(await (await fetch(FW_URL)).arrayBuffer());
+    const h = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf))).map(b => b.toString(16).padStart(2, '0')).join('');
+    if (buf.length !== FW_SIZE || h !== FW_SHA256) throw new Error('checksum mismatch');
+    fwBytes = buf;
+    $('fwInfo').textContent = buf.length + ' bytes, SHA-256 verified';
+  } catch (e) {
+    fwBytes = null; $('fwInfo').textContent = 'could not load or verify the file: ' + e.message;
+  }
+  refresh();
+}
+
+function refresh() {
+  const ready = stlink && target && !busy;
+  $('backup').disabled = !(ready && target.supported);
+  $('write').disabled = !(ready && target.supported && fwBytes && $('okHat').checked && (backupDone || $('noBackup').checked));
+  $('connect').disabled = busy || !navigator.usb;
+}
+$('okHat').onchange = $('noBackup').onchange = refresh;
+
+function show(html) { $('target').innerHTML = html; }
+
+async function connect() {
+  if (stlink) { await disconnect(); return; }
+  try {
+    device = await navigator.usb.requestDevice({ filters: libstlink.usb.filters });
+  } catch (e) { logger.error('No ST-Link chosen (' + e.message + '). On Windows see step 2.'); return; }
+  logEl.innerHTML = '';
+  busy = true; refresh();
+  try {
+    const s = new WebStlink(logger);
+    await s.attach(device, logger);
+    stlink = s;
+    const info = await s.detect_cpu([], null);
+    const supported = /^STM32F10[0-3]/.test(info.type);
+    target = { ...info, supported };
+    if (!supported) {
+      show('<b>Found ' + info.type + ', which is not an STM32F10x.</b> The MMDVM_HS_Hat uses an STM32F103, so this is not that chip or the wiring is wrong. Nothing will be written.');
+    } else {
+      show('<b>' + info.type + '</b>, ' + info.flash_size + ' KiB flash, ' + info.sram_size + ' KiB RAM. Supply ' + (s._stlink.target_voltage ? s._stlink.target_voltage.toFixed(2) + ' V' : 'n/a') + '.');
+    }
+    $('connect').textContent = 'DISCONNECT';
+    navigator.usb.addEventListener('disconnect', e => { if (e.device === device) { stlink = null; target = null; backupDone = false; $('connect').textContent = 'CONNECT ST-LINK'; show('<small>ST-Link unplugged.</small>'); refresh(); } });
+  } catch (e) {
+    logger.error(String(e));
+    logger.error('Could not talk to the chip. Check the four wires, that the hat is powered (3.3 V at the 3v3 pad), and try another cable or ST-Link.');
+    try { if (stlink) await stlink.detach(); } catch (_) {}
+    stlink = null; target = null;
+    show('<b>Not connected.</b> See the log.');
+  }
+  busy = false; refresh();
+}
+
+async function disconnect() {
+  busy = true; refresh();
+  try { await stlink.detach(); } catch (_) {}
+  stlink = null; target = null; backupDone = false;
+  $('connect').textContent = 'CONNECT ST-LINK'; show('<small>Not connected.</small>');
+  busy = false; refresh();
+}
+
+function save(bytes, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([bytes], { type: 'application/octet-stream' }));
+  a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+async function backup() {
+  busy = true; refresh();
+  try {
+    const size = target.flash_size * 1024;
+    logger.info('Reading ' + size + ' bytes of flash...');
+    const data = await stlink.read_memory(target.flash_start, size);
+    const bytes = new Uint8Array(data.buffer ? data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength) : data);
+    const blank = bytes.every(b => b === 0xff), zero = bytes.every(b => b === 0);
+    if (blank) { logger.warning('The flash reads as all 0xFF: the hat is blank (or the read is blocked).'); }
+    if (zero) { throw new Error('The flash reads as all zeros: the chip is probably read-protected, so a backup is not possible.'); }
+    const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 16);
+    save(bytes, 'hat-backup-' + target.type + '-' + stamp + '.bin');
+    backupDone = true;
+    $('backupMsg').innerHTML = '<b>Backup saved</b> (' + bytes.length + ' bytes). Keep the file.';
+  } catch (e) {
+    backupDone = false; logger.error(String(e));
+    $('backupMsg').innerHTML = '<b>Backup failed</b>: see the log. You can still write without a backup if you tick the box in step 5.';
+  }
+  busy = false; refresh();
+}
+
+async function write() {
+  if (!confirm('Erase the hat\'s firmware and write MMDVM_HS v1.6.0?\n\nOnly continue for a single-radio MMDVM_HS_Hat with a 14.7456 MHz reference. Do not unplug anything until it finishes.')) return;
+  busy = true; refresh(); $('writeMsg').textContent = '';
+  try {
+    await stlink.flash(target.flash_start, fwBytes);
+    logger.info('Written and verified. Restarting the modem.');
+    try { await stlink.reset(false); } catch (_) {}
+    $('writeMsg').innerHTML = '<p><b>Done.</b> Disconnect the ST-Link, wire the hat to the SuperCube, and look at <b>MENU, MORE, MODEM</b>: it should show <code>MMDVM_HS_Hat-v1.6.0 ... 14.7456MHz</code>.</p>';
+  } catch (e) {
+    logger.error(String(e));
+    $('writeMsg').innerHTML = '<p><b>The write failed.</b> It is safe to try again. Check the wires and the log. If you made a backup, you can write it back with an ST-Link tool.</p>';
+  }
+  busy = false; refresh();
+}
+
+$('connect').onclick = connect; $('backup').onclick = backup; $('write').onclick = write;
+loadFirmware();
+</script>
+</body>
+</html>
